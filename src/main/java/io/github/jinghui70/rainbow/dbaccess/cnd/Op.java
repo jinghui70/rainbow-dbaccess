@@ -53,7 +53,10 @@ public enum Op {
     IS_NULL(" IS NULL"),
 
     /** 不为空 (IS NOT NULL) */
-    IS_NOT_NULL(" IS NOT NULL");
+    IS_NOT_NULL(" IS NOT NULL"),
+
+    /** 业务自定义条件，必须先通过 CndResolver 转换 */
+    CUSTOM("CUSTOM");
 
     private final String op;
 

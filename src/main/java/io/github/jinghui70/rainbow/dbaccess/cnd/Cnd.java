@@ -51,14 +51,14 @@ public class Cnd {
         this.value = value;
     }
 
-     /**
+    /**
      * 构造一个复合条件，这时候 field 保存的是 逻辑运算符，例如：AND、OR
      *
-     * @param field    逻辑运算符，例如：AND、OR
-     * @param children 子条件列表
+     * @param conjunction 逻辑运算符，例如：AND、OR
+     * @param children    子条件列表
      */
-    private Cnd(String field, List<Cnd> children) {
-        this.field = field;
+    Cnd(String conjunction, List<Cnd> children) {
+        this.field = conjunction;
         this.children = children;
     }
 
@@ -174,6 +174,7 @@ public class Cnd {
      * @param sql SQL对象，用于拼接SQL语句
      */
     public void toSql(Sql sql) {
+        Assert.isTrue(op != Op.CUSTOM, "unresolved CUSTOM condition, call CndResolver.resolve first");
         if (children != null) {
             sql.append("(");
             for (Cnd cnd : children) {
@@ -285,9 +286,9 @@ public class Cnd {
     /**
      * 处理IN/NOT IN条件的SQL拼接
      *
-     * @param sql    SQL对象
-     * @param useOp  使用的运算符
-     * @param array  条件值数组
+     * @param sql   SQL对象
+     * @param useOp 使用的运算符
+     * @param array 条件值数组
      */
     private void inSql(Sql sql, Op useOp, Object[] array) {
         Object[] finalArray = Arrays.stream(array).filter(Objects::nonNull).map(DbaUtil::enumCheck).toArray();
@@ -328,6 +329,8 @@ public class Cnd {
      */
     @Override
     public String toString() {
+        if (children != null)
+            return field + children;
         return "{" + field + " " + op + " " + value + "}";
     }
 

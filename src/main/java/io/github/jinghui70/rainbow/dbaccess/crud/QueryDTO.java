@@ -1,11 +1,11 @@
 package io.github.jinghui70.rainbow.dbaccess.crud;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.ArrayUtil;
 import cn.hutool.core.util.StrUtil;
 import io.github.jinghui70.rainbow.dbaccess.*;
 import io.github.jinghui70.rainbow.dbaccess.cnd.Cnd;
+import io.github.jinghui70.rainbow.dbaccess.cnd.CndResolver;
 import io.github.jinghui70.rainbow.dbaccess.object.PropInfoCache;
 import io.github.jinghui70.rainbow.dbaccess.sql.OrderBy;
 import io.github.jinghui70.rainbow.dbaccess.sql.PageData;
@@ -308,7 +308,7 @@ public class QueryDTO {
     protected void processCnd(Sql sql) {
         if (CollUtil.isNotEmpty(cnds))
             for (Cnd cnd : cnds) {
-                sql.where(cnd);
+                sql.where(CndResolver.resolve(cnd));
             }
     }
 

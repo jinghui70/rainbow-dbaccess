@@ -1,3 +1,15 @@
+## [6.5.3](https://github.com/jinghui70/rainbow-dbaccess/compare/v6.5.2..v6.5.3) (2026-11-11)
+
+### Features
+
+- **业务自定义条件**：新增 `Op.CUSTOM`、`CustomValue(type, value)`、`CndConverter` 和 `CndResolver`，保留现有 Cnd 结构。支持 CustomValue 实例及 JSON 反序列化后的 Map；转换器注册线程安全且禁止重复注册，未知类型和返回 null 时明确报错。转换器负责返回不含 CUSTOM 的普通条件或条件组
+- **查询条件参数替换**：`CndResolver.resolve(cnd, params)` 仅替换整个 value 为 `@code@` 的条件值，保留参数原始类型和显式 null；非空 params 缺少引用参数时报错，替换结果不再次解析，不遍历集合、Map、数组或 Range 内部。CUSTOM 先替换内层 value，再调用转换器
+- **QueryDTO 支持 CUSTOM**：生成 SQL 前转换客户端条件中的 CUSTOM。直接使用 where / and 时由业务层显式 resolve；未解析的 CUSTOM 在生成 SQL 时明确报错
+
+### Other
+
+- 条件解析不修改输入树，仅重建变化路径，无变化返回原对象；结果可共享未变化节点和值。同步 API 文档并补充解析、参数替换和并发注册等测试
+
 ## [6.5.2](https://github.com/jinghui70/rainbow-dbaccess/compare/v6.5.1..v6.5.2) (2026-10-31)
 
 ### Breaking Changes

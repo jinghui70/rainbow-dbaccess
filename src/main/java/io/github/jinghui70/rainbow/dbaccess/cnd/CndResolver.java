@@ -7,6 +7,8 @@ import cn.hutool.core.util.StrUtil;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * 业务层在 where/and 前显式解析条件。不会修改输入树，只重建变化路径。

@@ -1044,15 +1044,16 @@ public class Sql extends StringBuilderWrapper<Sql> {
 
     /**
      * 查询结果映射为 Map，使用自定义函数提取 key 和 value。
+     * <p>返回 {@link LinkedHashMap}，迭代顺序与查询结果顺序一致。
      *
      * @param keyFunc       从 ResultSet 提取 Map key 的函数
      * @param valueFunction 从 ResultSet 提取 Map value 的函数
      * @param <K>           key 类型
      * @param <V>           value 类型
-     * @return 以 key-value 形式组织的 Map
+     * @return 以 key-value 形式组织的 LinkedHashMap
      */
     public <K, V> Map<K, V> queryToMap(ResultSetFunction<K> keyFunc, ResultSetFunction<V> valueFunction) {
-        Map<K, V> result = new HashMap<>();
+        Map<K, V> result = new LinkedHashMap<>();
         query((rs) -> {
             K key = keyFunc.apply(rs);
             V value = valueFunction.apply(rs);
@@ -1062,62 +1063,29 @@ public class Sql extends StringBuilderWrapper<Sql> {
     }
 
     /**
-     * 查询结果映射为 Map，使用自定义函数提取 key，RowMapper 映射 value，并指定 Map 实例提供者。
-     *
-     * @param keyFunc   从 ResultSet 提取 Map key 的函数
-     * @param rowMapper 行映射器，用于映射 value
-     * @param supplier  Map 实例提供者（如 LinkedHashMap::new 以保持插入顺序）
-     * @param <K>       key 类型
-     * @param <V>       value 类型
-     * @return 以 key-value 形式组织的 Map
-     */
-    public <K, V> Map<K, V> queryToMap(ResultSetFunction<K> keyFunc, RowMapper<V> rowMapper, Supplier<Map<K, V>> supplier) {
-        Map<K, V> result = supplier.get();
-        AtomicInteger rowNum = new AtomicInteger(0);
-        query((rs) -> {
-            K key = keyFunc.apply(rs);
-            V value = rowMapper.mapRow(rs, rowNum.getAndIncrement());
-            result.put(key, value);
-        });
-        return result;
-    }
-
-    /**
      * 查询结果映射为 Map，使用自定义函数提取 key，RowMapper 映射 value。
+     * <p>返回 {@link LinkedHashMap}，迭代顺序与查询结果顺序一致。
      *
      * @param keyFunc   从 ResultSet 提取 Map key 的函数
      * @param rowMapper 行映射器，用于映射 value
      * @param <K>       key 类型
      * @param <V>       value 类型
-     * @return 以 key-value 形式组织的 HashMap
+     * @return 以 key-value 形式组织的 LinkedHashMap
      */
     public <K, V> Map<K, V> queryToMap(ResultSetFunction<K> keyFunc, RowMapper<V> rowMapper) {
-        return queryToMap(keyFunc, rowMapper, HashMap::new);
-    }
-
-
-    /**
-     * 查询结果映射为 Map，使用自定义函数提取 key，实体类映射 value，并指定 Map 实例提供者。
-     *
-     * @param keyFunc  从 ResultSet 提取 Map key 的函数
-     * @param clazz    value 的实体类型
-     * @param supplier Map 实例提供者
-     * @param <K>      key 类型
-     * @param <V>      value 类型
-     * @return 以 key-value 形式组织的 Map
-     */
-    public <K, V> Map<K, V> queryToMap(ResultSetFunction<K> keyFunc, Class<V> clazz, Supplier<Map<K, V>> supplier) {
-        return queryToMap(keyFunc, BeanMapper.of(clazz), supplier);
+        AtomicInteger rowNum = new AtomicInteger(0);
+        return queryToMap(keyFunc, rs -> rowMapper.mapRow(rs, rowNum.getAndIncrement()));
     }
 
     /**
      * 查询结果映射为 Map，使用自定义函数提取 key，实体类映射 value。
+     * <p>返回 {@link LinkedHashMap}，迭代顺序与查询结果顺序一致。
      *
      * @param keyFunc 从 ResultSet 提取 Map key 的函数
      * @param clazz   value 的实体类型
      * @param <K>     key 类型
      * @param <V>     value 类型
-     * @return 以 key-value 形式组织的 HashMap
+     * @return 以 key-value 形式组织的 LinkedHashMap
      */
     public <K, V> Map<K, V> queryToMap(ResultSetFunction<K> keyFunc, Class<V> clazz) {
         return queryToMap(keyFunc, BeanMapper.of(clazz));
@@ -1126,10 +1094,11 @@ public class Sql extends StringBuilderWrapper<Sql> {
 
     /**
      * 查询结果映射为 Map，使用自定义函数提取 key，每行以列名为 key 的 Map 作为 value。
+     * <p>返回 {@link LinkedHashMap}，迭代顺序与查询结果顺序一致。
      *
      * @param keyFunc 从 ResultSet 提取 Map key 的函数
      * @param <K>     key 类型
-     * @return 以 key-Map 形式组织的 HashMap
+     * @return 以 key-Map 形式组织的 LinkedHashMap
      */
     public <K> Map<K, Map<String, Object>> queryToMap(ResultSetFunction<K> keyFunc) {
         return queryToMap(keyFunc, MapRowMapper.INSTANCE);
@@ -1137,24 +1106,18 @@ public class Sql extends StringBuilderWrapper<Sql> {
 
     /**
      * 查询结果按 key 分组，使用自定义函数提取分组 key，RowMapper 映射每行值。
-     * <p>相同 key 的记录会被归入同一个 List。
+     * <p>相同 key 的记录会被归入同一个 List，组内顺序与查询结果顺序一致。
+     * <p>返回 {@link LinkedHashMap}，分组 key 的迭代顺序与首次出现的顺序一致。
      *
      * @param keyFunc   从 ResultSet 提取分组 key 的函数
      * @param rowMapper 行映射器
      * @param <K>       分组 key 类型
      * @param <T>       列表元素类型
-     * @return 以 key-List 形式组织的分组 Map
+     * @return 以 key-List 形式组织的 LinkedHashMap
      */
     public <K, T> Map<K, List<T>> queryToGroup(ResultSetFunction<K> keyFunc, RowMapper<T> rowMapper) {
-        Map<K, List<T>> result = new HashMap<>();
         AtomicInteger rowNum = new AtomicInteger(1);
-        query((rs) -> {
-            K key = keyFunc.apply(rs);
-            List<T> list = result.computeIfAbsent(key, (k) -> new ArrayList<>());
-            T value = rowMapper.mapRow(rs, rowNum.getAndIncrement());
-            list.add(value);
-        });
-        return result;
+        return queryToGroup(keyFunc, rs -> rowMapper.mapRow(rs, rowNum.getAndIncrement()));
     }
 
     /**
@@ -1164,7 +1127,7 @@ public class Sql extends StringBuilderWrapper<Sql> {
      * @param clazz   列表元素的实体类型
      * @param <K>     分组 key 类型
      * @param <T>     列表元素类型
-     * @return 以 key-List 形式组织的分组 Map
+     * @return 以 key-List 形式组织的 LinkedHashMap
      */
     public <K, T> Map<K, List<T>> queryToGroup(ResultSetFunction<K> keyFunc, Class<T> clazz) {
         return queryToGroup(keyFunc, BeanMapper.of(clazz));
@@ -1172,15 +1135,16 @@ public class Sql extends StringBuilderWrapper<Sql> {
 
     /**
      * 查询结果按 key 分组，使用自定义函数分别提取分组 key 和列表元素值。
+     * <p>返回 {@link LinkedHashMap}，分组 key 的迭代顺序与首次出现的顺序一致。
      *
      * @param keyFunc   从 ResultSet 提取分组 key 的函数
      * @param valueFunc 从 ResultSet 提取列表元素值的函数
      * @param <K>       分组 key 类型
      * @param <T>       列表元素类型
-     * @return 以 key-List 形式组织的分组 Map
+     * @return 以 key-List 形式组织的 LinkedHashMap
      */
     public <K, T> Map<K, List<T>> queryToGroup(ResultSetFunction<K> keyFunc, ResultSetFunction<T> valueFunc) {
-        Map<K, List<T>> result = new HashMap<>();
+        Map<K, List<T>> result = new LinkedHashMap<>();
         query((rs) -> {
             K key = keyFunc.apply(rs);
             List<T> list = result.computeIfAbsent(key, (k) -> new ArrayList<>());
@@ -1192,10 +1156,11 @@ public class Sql extends StringBuilderWrapper<Sql> {
 
     /**
      * 查询结果按 key 分组，每行以列名为 key 的 Map 作为列表元素。
+     * <p>返回 {@link LinkedHashMap}，分组 key 的迭代顺序与首次出现的顺序一致。
      *
      * @param keyFunc 从 ResultSet 提取分组 key 的函数
      * @param <K>     分组 key 类型
-     * @return 以 key-List(Map) 形式组织的分组 Map
+     * @return 以 key-List(Map) 形式组织的 LinkedHashMap
      */
     public <K> Map<K, List<Map<String, Object>>> queryToGroup(ResultSetFunction<K> keyFunc) {
         return queryToGroup(keyFunc, MapRowMapper.INSTANCE);

@@ -611,32 +611,26 @@ class SqlCoverageTest extends BaseTest {
         assertEquals("Alice", map.get("1").getName());
     }
 
-    // ===== queryToMap(keyFunc, RowMapper, Supplier) =====
+    // ===== queryToMap 默认保序（LinkedHashMap）=====
 
     @Test
-    void testQueryToMapKeyRowMapperSupplier() {
+    void testQueryToMapIsOrderedByDefault() {
         setupUsers();
-        RowMapper<User> mapper = (rs, rowNum) -> {
-            User u = new User();
-            u.setId(rs.getString("ID"));
-            u.setName(rs.getString("NAME"));
-            return u;
-        };
-        LinkedHashMap<String, User> map = (LinkedHashMap<String, User>) dba.select().from("T_USER")
-                .queryToMap(rs -> rs.getString("ID"), mapper, LinkedHashMap::new);
-        assertEquals(3, map.size());
-        assertTrue(map instanceof LinkedHashMap);
-    }
+        // 用 DESC 排序，确保迭代顺序不可能是 key 的自然顺序
+        Map<String, String> keyValue = dba.select().from("T_USER").orderBy("ID DESC")
+                .queryToMap(rs -> rs.getString("ID"), rs -> rs.getString("NAME"));
+        assertTrue(keyValue instanceof LinkedHashMap);
+        assertEquals(List.of("3", "2", "1"), new ArrayList<>(keyValue.keySet()));
 
-    // ===== queryToMap(keyFunc, Class, Supplier) =====
+        Map<String, User> byClass = dba.select().from("T_USER").orderBy("ID DESC")
+                .queryToMap(rs -> rs.getString("ID"), User.class);
+        assertTrue(byClass instanceof LinkedHashMap);
+        assertEquals(List.of("3", "2", "1"), new ArrayList<>(byClass.keySet()));
 
-    @Test
-    void testQueryToMapKeyClassSupplier() {
-        setupUsers();
-        LinkedHashMap<String, User> map = (LinkedHashMap<String, User>) dba.select().from("T_USER")
-                .queryToMap(rs -> rs.getString("ID"), User.class, LinkedHashMap::new);
-        assertEquals(3, map.size());
-        assertTrue(map instanceof LinkedHashMap);
+        Map<String, Map<String, Object>> byMap = dba.select().from("T_USER").orderBy("ID DESC")
+                .queryToMap(rs -> rs.getString("ID"));
+        assertTrue(byMap instanceof LinkedHashMap);
+        assertEquals(List.of("3", "2", "1"), new ArrayList<>(byMap.keySet()));
     }
 
     // ===== queryToMap(keyFunc) Map<String, Map> =====
@@ -675,6 +669,36 @@ class SqlCoverageTest extends BaseTest {
                 .queryToGroup(rs -> rs.getString("ID"), rs -> rs.getString("NAME"));
         assertEquals(3, groups.size());
         assertEquals(List.of("Alice"), groups.get("1"));
+    }
+
+    // ===== queryToGroup 默认保序（LinkedHashMap）=====
+
+    @Test
+    void testQueryToGroupIsOrderedByDefault() {
+        createUserTable();
+        dba.insert(new User[]{
+                new User("1", "Alice", 25, 90.0),
+                new User("2", "Bob", 25, 80.0),
+                new User("3", "Charlie", 30, 70.0)
+        });
+        // DESC 排序：key 首次出现顺序是 30 -> 25，与自然序相反
+        Map<Integer, List<User>> groups = dba.select().from("T_USER").orderBy("ID DESC")
+                .queryToGroup(rs -> rs.getInt("AGE"), User.class);
+        assertTrue(groups instanceof LinkedHashMap);
+        assertEquals(List.of(30, 25), new ArrayList<>(groups.keySet()));
+        // 组内顺序同样跟随结果集
+        assertEquals(List.of("Bob", "Alice"), groups.get(25).stream().map(User::getName).toList());
+
+        Map<Integer, List<String>> byFunc = dba.select().from("T_USER").orderBy("ID DESC")
+                .queryToGroup(rs -> rs.getInt("AGE"), rs -> rs.getString("NAME"));
+        assertTrue(byFunc instanceof LinkedHashMap);
+        assertEquals(List.of(30, 25), new ArrayList<>(byFunc.keySet()));
+        assertEquals(List.of("Bob", "Alice"), byFunc.get(25));
+
+        Map<Integer, List<Map<String, Object>>> byMap = dba.select().from("T_USER").orderBy("ID DESC")
+                .queryToGroup(rs -> rs.getInt("AGE"));
+        assertTrue(byMap instanceof LinkedHashMap);
+        assertEquals(List.of(30, 25), new ArrayList<>(byMap.keySet()));
     }
 
     // ===== queryToGroup(keyFunc) Map<String, List<Map>> =====

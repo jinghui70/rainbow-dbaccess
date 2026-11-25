@@ -143,7 +143,8 @@ Set<User> users = dba.select().from("T_USER").queryForSet(User.class);
 
 ### Map 映射
 
-将查询结果映射为一个 Map，key 由 `keyFunc` 从 ResultSet 中提取，value 可以是单列值、Bean 对象或整行 Map：
+将查询结果映射为一个 Map，key 由 `keyFunc` 从 ResultSet 中提取，value 可以是单列值、Bean 对象或整行 Map。
+返回的 Map 是 `LinkedHashMap`，迭代顺序与查询结果顺序一致（要稳定就带 `orderBy`）：
 
 ```java
 Map<String, String> nameMap = dba.select().from("T_USER")
@@ -159,16 +160,18 @@ Map<String, Map<String, Object>> allMap = dba.select().from("T_USER")
 // 结果: {"1" -> {ID:"1", NAME:"Alice", ...}, "2" -> {ID:"2", NAME:"Bob", ...}}
 ```
 
-`queryToMap` 还支持传入 `Supplier<Map>` 来指定 Map 实现类，例如保持插入顺序：
+返回的总是保序的 `LinkedHashMap`，没有"换 Map 实现"的参数。确实需要 `TreeMap`、`EnumMap` 等特定实现时，在结果上自己包一层：
 
 ```java
-Map<String, User> orderedMap = dba.select().from("T_USER")
-    .queryToMap(rs -> rs.getString("ID"), User.class, LinkedHashMap::new);
+Map<String, User> idMap = dba.select().from("T_USER")
+    .queryToMap(rs -> rs.getString("ID"), User.class);
+Map<String, User> sortedMap = new TreeMap<>(idMap);   // 按 key 排序
 ```
 
 ### 分组
 
-将查询结果按 key 分组，value 为该 key 对应的记录列表：
+将查询结果按 key 分组，value 为该 key 对应的记录列表。
+返回的 Map 是 `LinkedHashMap`，分组 key 的迭代顺序按首次出现的顺序；组内元素顺序与查询结果一致（要稳定就带 `orderBy`）：
 
 ```java
 Map<Integer, List<User>> ageGroups = dba.select().from("T_USER")

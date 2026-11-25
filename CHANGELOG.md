@@ -1,3 +1,10 @@
+## Unreleased
+
+### Breaking Changes
+
+- **`queryToMap` / `queryToGroup` 改为返回 `LinkedHashMap`**
+- **移除 `queryToMap` 的 `Supplier<Map>` 重载**
+
 ## [6.5.3](https://github.com/jinghui70/rainbow-dbaccess/compare/v6.5.2..v6.5.3) (2026-11-11)
 
 ### Features

@@ -202,18 +202,22 @@ Map<String, User> byId = dba.select().from(User.class)
 Map<String, String> idName = dba.select("ID", "NAME").from("T_USER")
     .queryToMap(rs -> rs.getString("ID"), rs -> rs.getString("NAME"));
 
-// 保序：Supplier 重载传 LinkedHashMap（仅 Class/RowMapper 版有此重载）
+// 默认保序：queryToMap 返回 LinkedHashMap，迭代顺序 = 查询结果顺序（要稳定就 orderBy）
 Map<String, User> ordered = dba.select().from(User.class).orderBy("ID")
-    .queryToMap(rs -> rs.getString("ID"), User.class, LinkedHashMap::new);
+    .queryToMap(rs -> rs.getString("ID"), User.class);
 
-// 一对多分组
-Map<Long, List<Order>> byUser = dba.select().from("T_ORDER")
+// 要别的 Map 实现：没有 Supplier 参数了，结果上自己包一层
+Map<String, User> sorted = new TreeMap<>(ordered);
+
+// 一对多分组：同样返回保序 LinkedHashMap（key 按首次出现顺序，组内跟结果集）
+Map<Long, List<Order>> byUser = dba.select().from("T_ORDER").orderBy("USER_ID")
     .queryToGroup(rs -> rs.getLong("USER_ID"), Order.class);
 ```
 
 - keyFunc/valueFunc 参数是 **`ResultSet`**（lambda 内可抛 SQLException），取值写**列名/列序号**，不是属性名
 - **重复 key 后行覆盖前行**（Map.put 语义，静默）
-- 默认 `HashMap` 无序；`(keyFunc, Class/RowMapper, Supplier<Map>)` 重载可传 `LinkedHashMap::new` 保序。**没有** (keyFunc, valueFunc, Supplier) 这个组合
+- **总是返回保序 `LinkedHashMap`**--迭代顺序跟结果集一致，没有 `Supplier<Map>` 参数；要 `TreeMap` 等实现就 `new TreeMap<>(queryToMap(...))`
+- **`queryToGroup` 同样保序**--key 按首次出现顺序，组内元素跟结果集顺序；`orderBy` 决定这两层顺序
 - value 的四种给法：`Class` / `RowMapper` / `ResultSetFunction` / 不传（value 为列名 Map）
 
 ## Cnd 条件
@@ -624,6 +628,8 @@ public class UserController extends CrudController<User> {
 | **queryForTree 三要素**             | 实体实现 ITreeNode + 列名 AS ID/AS PID + PID 无父为根，缺一不可                                                       |
 | **CodeEnum 读到陌生 code**          | 静默返回 null 字段不报错；普通枚举读陌生值才抛异常                                                                    |
 | **queryToMap 重复 key**             | 后行覆盖前行，静默；一对多改用 queryToGroup                                                                           |
+| **queryToMap 顺序**                 | 默认 `LinkedHashMap` 保序（与结果集顺序一致，稳定先 orderBy）；要换实现自己 `new TreeMap<>(...)`                          |
+| **queryToGroup 顺序**               | 同样 `LinkedHashMap`：key 按首次出现顺序，组内跟结果集；都不稳定除非 orderBy                                          |
 | **into/update 表名不能带 JOIN**     | 表名只接受 table/schema.table 合法标识符；JOIN 只能写在 `from(...)` 里                                                |
 | **TreeUtils 枚举参数必传**          | `traverse` 要 `TraverseOrder`、`filter` 要 `FilterMode`，都没有默认值，不能省略也不能传 boolean                       |
 
@@ -644,7 +650,7 @@ public class UserController extends CrudController<User> {
 - **状态字段定义为 Enum**--查询直接写 `where("STATUS", Status.ACTIVE)`；要存数字/自定义码就实现 `CodeEnum`
 - **Boolean 字段用 `Boolean` 类型**--自动走 `BoolFieldMapper`，无需手动转换
 - **部分更新首选 `updateOf(bean).excludeNull()`**
-- **查完按 id 转 Map 直接用 `queryToMap`**--不要 queryForList 后再 stream `Collectors.toMap`；要有序传 `LinkedHashMap::new`，一对多用 `queryToGroup`
+- **查完按 id 转 Map 直接用 `queryToMap`**--不要 queryForList 后再 stream `Collectors.toMap`；默认就保序（`LinkedHashMap`），一对多用 `queryToGroup`
 - **表名和字段名提取为常量**--规避重复字符串，重构安全
 - **不需要 DO/VO/DTO 转换**--查询结果可直接映射为任意类
 - **复杂跨数据源计算考虑 `MemoryDba`**--比 Java 数据结构处理更直观
@@ -700,8 +706,8 @@ public class UserController extends CrudController<User> {
 | `queryForMap()`                                                | `Map<String,Object>`    | 单行 Map，无数据返回空 Map                                                                                                                                                                                                                                          |
 | `queryForList(Class/RowMapper/FieldMapper/无参/MapRowMapper)`  | `List<T>` / `List<Map>` | 列表                                                                                                                                                                                                                                                                |
 | `queryForSet(Class/RowMapper/FieldMapper)`                     | `Set<T>`                | 去重集合（`LinkedHashSet`，迭代顺序与结果顺序一致）；单列值去重优先 `selectDistinct`（数据库侧去重）                                                                                                                                                               |
-| `queryToMap(keyFunc, value)`                                   | `Map<K,V>`              | 结果转 Map。keyFunc 是 `ResultSetFunction`（`rs -> rs.getString("ID")`）；value 可传 `Class` / `RowMapper` / `ResultSetFunction` / 不传（Map 行）；`(keyFunc, Class/RowMapper, Supplier<Map>)` 重载指定 Map 实现（如 `LinkedHashMap::new` 保序）。重复 key 后行覆盖 |
-| `queryToGroup(keyFunc, value)`                                 | `Map<K,List<V>>`        | 结果分组，value 同上四种给法                                                                                                                                                                                                                                        |
+| `queryToMap(keyFunc, value)`                                   | `Map<K,V>`              | 结果转 Map。keyFunc 是 `ResultSetFunction`（`rs -> rs.getString("ID")`）；value 可传 `Class` / `RowMapper` / `ResultSetFunction` / 不传（Map 行）；总是返回保序 `LinkedHashMap`（迭代顺序同结果集，要稳定先 orderBy）；没有换 Map 实现的参数。重复 key 后行覆盖 |
+| `queryToGroup(keyFunc, value)`                                 | `Map<K,List<V>>`        | 结果分组，value 同上四种给法；同样返回保序 `LinkedHashMap`（key 按首次出现顺序）                                                                                                                                                                                     |
 | `query(RowCallbackHandler)` / `query(ResultSetExtractor<T>)`   | `void` / `T`            | 直接操作 `ResultSet`                                                                                                                                                                                                                                                |
 | `count()`                                                      | `int`                   | 总记录数（自动优化，见上文）                                                                                                                                                                                                                                        |
 | `exist()`                                                      | `boolean`               | 是否存在记录（SELECT 1 + LIMIT 1）                                                                                                                                                                                                                                  |

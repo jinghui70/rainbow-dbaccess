@@ -1,9 +1,12 @@
 package io.github.jinghui70.rainbow.dbaccess;
 
 import cn.hutool.core.collection.ListUtil;
+import io.github.jinghui70.rainbow.dbaccess.cnd.Op;
+import io.github.jinghui70.rainbow.dbaccess.ddl.IndexDef;
 import io.github.jinghui70.rainbow.dbaccess.memory.Field;
 import io.github.jinghui70.rainbow.dbaccess.model.*;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -476,5 +479,138 @@ class DbaCrudTest extends BaseTest {
         BoolEntity result = dba.selectByKey(BoolEntity.class, "b1");
         assertTrue(result.getActive());
         assertFalse(result.getFlag());
+    }
+
+    // ===== createTableAs / createTableStructure =====
+
+    private void setupUsersForCtas() {
+        createUserTable();
+        dba.insert(new User[]{
+                new User("1", "Alice", 25, 90.0),
+                new User("2", "Bob", 30, 80.0),
+                new User("3", "Charlie", 16, 70.0)
+        });
+    }
+
+    @Test
+    void testCreateTableAs() {
+        setupUsersForCtas();
+        dba.createTableAs("T_ADULT", dba.select("ID", "NAME").from("T_USER").where("AGE", Op.GT, 18), null);
+        assertTrue(dba.exist("T_ADULT"));
+        assertEquals(2, dba.select().from("T_ADULT").count());
+        User u = dba.select().from("T_ADULT").where("ID", "1").queryForObject(User.class);
+        assertEquals("Alice", u.getName());
+    }
+
+    /** 只要结构不要数据 */
+    @Test
+    void testCreateTableStructure() {
+        setupUsersForCtas();
+        dba.createTableStructure("T_EMPTY", dba.select("ID", "NAME", "AGE").from("T_USER"), null);
+        assertTrue(dba.exist("T_EMPTY"));
+        assertEquals(0, dba.select().from("T_EMPTY").count());
+        // 列结构完整：能按原列名查询
+        assertNull(dba.select().from("T_EMPTY").where("ID", "1").queryForObject(User.class));
+    }
+
+    /** 主键在建表时创建，约束生效 */
+    @Test
+    void testCreateTableAsWithPrimaryKey() {
+        setupUsersForCtas();
+        dba.createTableAs("T_PK", dba.select("ID", "NAME").from("T_USER"),
+                List.of(IndexDef.primary("ID")));
+        assertEquals(3, dba.select().from("T_PK").count());
+        // 主键约束生效：重复插入被拒
+        assertThrows(DataAccessException.class,
+                () -> dba.sql("INSERT INTO T_PK(ID, NAME) VALUES('1', 'dup')").execute());
+    }
+
+    /** 复合主键：单独一列可重复，组合唯一 */
+    @Test
+    void testCreateTableAsWithCompositePrimaryKey() {
+        setupUsersForCtas();
+        dba.createTableAs("T_CPK", dba.select("ID", "NAME").from("T_USER"),
+                List.of(IndexDef.primary("ID", "NAME")));
+        assertEquals(3, dba.select().from("T_CPK").count());
+        // (1, Alice) 已存在，重复组合被拒
+        assertThrows(DataAccessException.class,
+                () -> dba.sql("INSERT INTO T_CPK(ID, NAME) VALUES('1', 'Alice')").execute());
+        // 但 ID 相同、NAME 不同可以插入
+        assertDoesNotThrow(
+                () -> dba.sql("INSERT INTO T_CPK(ID, NAME) VALUES('1', 'Other')").execute());
+    }
+
+    /** 多个主键必须报错，不能静默取第一个 */
+    @Test
+    void testCreateTableAsMultiplePrimaryKeysFails() {
+        setupUsersForCtas();
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> dba.createTableAs("T_BAD", dba.select("ID", "NAME").from("T_USER"),
+                        List.of(IndexDef.primary("ID"), IndexDef.primary("NAME"))));
+        assertTrue(ex.getMessage().contains("只能有一个主键"), "实际信息: " + ex.getMessage());
+    }
+
+    /** 普通索引在建表后追加，唯一索引约束生效 */
+    @Test
+    void testCreateTableAsWithIndexes() {
+        setupUsersForCtas();
+        dba.createTableAs("T_IDX", dba.select("ID", "NAME").from("T_USER"),
+                List.of(IndexDef.of("IDX_T_IDX_ID", "ID"),
+                        IndexDef.unique("UQ_T_IDX_NAME", "NAME")));
+        assertEquals(3, dba.select().from("T_IDX").count());
+        // 唯一索引生效
+        assertThrows(DataAccessException.class,
+                () -> dba.sql("INSERT INTO T_IDX(ID, NAME) VALUES('9', 'Alice')").execute());
+    }
+
+    /** 主键与普通索引可同时存在 */
+    @Test
+    void testCreateTableAsWithPrimaryKeyAndIndex() {
+        setupUsersForCtas();
+        dba.createTableAs("T_MIX", dba.select("ID", "NAME").from("T_USER"),
+                List.of(IndexDef.primary("ID"), IndexDef.of("IDX_T_MIX_NAME", "NAME")));
+        assertEquals(3, dba.select().from("T_MIX").count());
+    }
+
+    /** 复杂查询：子查询 + GROUP BY + 聚合 */
+    @Test
+    void testCreateTableAsComplexQuery() {
+        setupUsersForCtas();
+        dba.createTableAs("T_STAT",
+                dba.sql("""
+                        SELECT U.AGE, COUNT(*) AS CNT, AVG(U.SCORE) AS AVG_SCORE
+                        FROM (SELECT * FROM T_USER WHERE AGE > ?) U
+                        GROUP BY U.AGE
+                        """).addParam(18), null);
+        assertTrue(dba.exist("T_STAT"));
+        assertEquals(2, dba.select().from("T_STAT").count());
+    }
+
+    /** 列类型按物理类型名保真 */
+    @Test
+    void testCreateTableAsPreservesColumnTypes() {
+        setupUsersForCtas();
+        dba.createTableAs("T_TYPE", dba.select("ID", "AGE", "SCORE").from("T_USER"), null);
+        // 建表时已灌入数据，直接验证类型能正常承载原值
+        User u = dba.select().from("T_TYPE").where("ID", "1").queryForObject(User.class);
+        assertEquals(25, u.getAge());
+        assertEquals(90.0, u.getScore());
+    }
+
+    /** 重复列名必须报错 */
+    @Test
+    void testCreateTableAsDuplicateColumnFails() {
+        setupUsersForCtas();
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> dba.createTableAs("T_DUP",
+                        dba.sql("SELECT ID, ID FROM T_USER"), null));
+        assertTrue(ex.getMessage().contains("重复列名"), "实际信息: " + ex.getMessage());
+    }
+
+    @Test
+    void testCreateTableAsInvalidName() {
+        setupUsersForCtas();
+        assertThrows(IllegalArgumentException.class,
+                () -> dba.createTableAs("T; DROP TABLE T_USER", dba.select("ID").from("T_USER"), null));
     }
 }

@@ -684,6 +684,8 @@ public class UserController extends CrudController<User> {
 | `exist(tableName)`                                                | `boolean`                | 表是否存在                                                 |
 | `dropTable(tableName)`                                            | `void`                   | 删表，表不存在也不报错                                     |
 | `dropView(viewName)`                                              | `void`                   | 删视图，视图不存在也不报错                                 |
+| `createTableAs(tableName, sql, indexes)`                          | `void`                   | 按查询建表并灌数据；主键建表时建，普通索引事后建           |
+| `createTableStructure(tableName, sql, indexes)`                   | `void`                   | 同上但只建结构，不灌数据                                   |
 | `getJdbcTemplate()` / `getTransactionTemplate()` / `getDialect()` | -                        | 取底层组件                                                 |
 
 ### Sql -- 构建（返回 `Sql`，可链式）

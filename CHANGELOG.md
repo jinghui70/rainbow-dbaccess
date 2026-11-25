@@ -12,6 +12,7 @@
 ### Features
 
 - **`Dba.dropView(viewName)`**：删除视图，视图不存在不报错
+- **`Dba.createTableAs(tableName, sql, indexes)` / `Dba.createTableStructure(...)`**：按查询建表，前者灌数据、后者只建结构；主键在建表时创建，普通索引建表后追加
 
 ## [6.5.3](https://github.com/jinghui70/rainbow-dbaccess/compare/v6.5.2..v6.5.3) (2026-11-11)
 

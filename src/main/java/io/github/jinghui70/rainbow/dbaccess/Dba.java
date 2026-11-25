@@ -5,6 +5,8 @@ import cn.hutool.core.lang.Assert;
 import cn.hutool.core.util.ReflectUtil;
 import cn.hutool.db.dialect.DriverNamePool;
 import cn.hutool.db.dialect.DriverUtil;
+import io.github.jinghui70.rainbow.dbaccess.ddl.IndexDef;
+import io.github.jinghui70.rainbow.dbaccess.ddl.TableCreator;
 import io.github.jinghui70.rainbow.dbaccess.dialect.Dialect;
 import io.github.jinghui70.rainbow.dbaccess.dialect.DialectDefault;
 import io.github.jinghui70.rainbow.dbaccess.dialect.DialectOracle;
@@ -508,5 +510,41 @@ public class Dba {
                 jdbcTemplate.execute("DROP " + objectType + " " + name);
             }
         }
+    }
+
+    /**
+     * 按查询结果建表并灌入数据，等价于 {@code CREATE TABLE t AS SELECT ...}。
+     * <p>
+     * 执行分为三步：读取列结构 → {@code CREATE TABLE}（含主键）→ {@code INSERT INTO ... SELECT}，
+     * 最后追加普通索引。三步用的都是标准 SQL，不依赖各库对 CTAS 的支持，因此 TiDB、Oracle 等
+     * 不支持 {@code CREATE TABLE AS SELECT} 的库同样可用。
+     * <p>
+     * 注意：建表与灌数据不是原子的，灌数据失败会留下一张空表。
+     * <p>示例：{@code dba.createTableAs("T_ADULT", dba.select("ID", "NAME").from("T_USER"), null)}
+     *
+     * @param tableName 目标表名，支持 {@code table}/{@code schema.table}
+     * @param sql       取数的查询语句
+     * @param indexes   索引定义，主键最多一个，可为 {@code null}
+     * @throws IllegalArgumentException 表名非法、存在多个主键，或索引定义不合法
+     * @see TableCreator
+     */
+    public void createTableAs(String tableName, Sql sql, List<IndexDef> indexes) {
+        new TableCreator(this, tableName, sql, indexes, true).execute();
+    }
+
+    /**
+     * 按查询结果建表，但不灌入数据。
+     * <p>
+     * 与 {@link #createTableAs(String, Sql, List)} 的唯一区别是跳过 {@code INSERT}，
+     * 适合「只想要结构」的场景。列结构与主键的处理方式完全一致。
+     *
+     * @param tableName 目标表名，支持 {@code table}/{@code schema.table}
+     * @param sql       取数的查询语句，只用来推导列结构
+     * @param indexes   索引定义，主键最多一个，可为 {@code null}
+     * @throws IllegalArgumentException 表名非法、存在多个主键，或索引定义不合法
+     * @see TableCreator
+     */
+    public void createTableStructure(String tableName, Sql sql, List<IndexDef> indexes) {
+        new TableCreator(this, tableName, sql, indexes, false).execute();
     }
 }

@@ -178,7 +178,7 @@ dba.select().from("T_USER").orderBy(DbaUtil.desc(CREATE_TIME)).queryForList(User
 dba.select().from("T_USER").orderBy("DEPT_ID", DbaUtil.desc(CREATE_TIME), "NAME");
 
 // ✅ 排序规则来自前端/运行时
-List<OrderBy> orders = List.of(new OrderBy("CREATE_TIME", true), new OrderBy("NAME", false));
+List<OrderBy> orders = List.of(OrderBy.desc("CREATE_TIME"), OrderBy.or("NAME"));
 dba.select().from("T_USER").orderBy(orders).queryForList(User.class);
 
 // ❌ 禁止：手工拼接
@@ -216,7 +216,7 @@ Map<Long, List<Order>> byUser = dba.select().from("T_ORDER").orderBy("USER_ID")
 
 - keyFunc/valueFunc 参数是 **`ResultSet`**（lambda 内可抛 SQLException），取值写**列名/列序号**，不是属性名
 - **重复 key 后行覆盖前行**（Map.put 语义，静默）
-- **总是返回保序 `LinkedHashMap`**--迭代顺序跟结果集一致，没有 `Supplier<Map>` 参数；要 `TreeMap` 等实现就 `new TreeMap<>(queryToMap(...))`
+- **总是返回保序 `LinkedHashMap`**--迭代顺序跟结果集一致
 - **`queryToGroup` 同样保序**--key 按首次出现顺序，组内元素跟结果集顺序；`orderBy` 决定这两层顺序
 - value 的四种给法：`Class` / `RowMapper` / `ResultSetFunction` / 不传（value 为列名 Map）
 
@@ -347,6 +347,8 @@ dba.update("T_USER").set("ACTIVE", true).where("ID", "1").execute();
 ```
 
 **注意参数风格差异**：`updateOf(bean).include("userName")` 传 **Java 属性名**（驼峰）；`update("T_USER").set("USER_NAME", ...)` 传**数据库列名**（下划线）。两者别混用。
+
+**字段运算只能用 `update(table)` / `update(Class)` 的 `set(String setStr)`**：`f=f+1`、`f=f/2`、函数调用、跨列赋值等，写成 `dba.update("T_USER").set("COUNT=COUNT+1").where("ID", "1").execute()`。`updateOf(bean)` / `UpdateBuilder` **做不到**——它按 Bean 属性逐个生成 `字段=?` 参数，表达式里的列引用无法映射回属性，结果也不回填对象。需要字段计算时，改用 `update(table)` 或 `update(Class)` 返回的 `UpdateSql`。
 
 ## 删除
 
@@ -624,6 +626,7 @@ public class UserController extends CrudController<User> {
 | **UpdateSql 所有 set 条件为 false** | 生成 `UPDATE T SET WHERE ...` 报错                                                                                    |
 | **数据库关键字做属性名**            | 如 `value` -> 列名 `VALUE` 是关键字，用 `@Column(name)` 指定别名                                                      |
 | **include/exclude 是属性名**        | `updateOf(bean).include(...)` 传 Java 属性名（驼峰）；`update(table).set(...)` 传列名，两者别混                       |
+| **想用 Bean 模式做字段运算**        | `updateOf(bean)` 无法表达 `COUNT=COUNT+1`（无列引用、不回填），改用 `update(table).set("COUNT=COUNT+1")`             |
 | **Map 批量插入 key 不齐**           | 列以第一条 Map 的 keySet 为准，后续行缺 key 静默插 null                                                               |
 | **queryForTree 三要素**             | 实体实现 ITreeNode + 列名 AS ID/AS PID + PID 无父为根，缺一不可                                                       |
 | **CodeEnum 读到陌生 code**          | 静默返回 null 字段不报错；普通枚举读陌生值才抛异常                                                                    |
@@ -729,6 +732,10 @@ public class UserController extends CrudController<User> {
 | `execute()`                                  | 执行，返回受影响行数                                                     |
 
 `include` / `exclude` 互斥，只能二选一。
+
+**UpdateBuilder 只做「按属性赋新值」，不做字段运算**：`COUNT=COUNT+1`、函数、跨列等字段计算，请改用 `update(table).set(String setStr)` / `update(Class).set(String setStr)`；别在 Bean 属性上想办法，Bean 模式无法表达列引用。
+
+> 提示：`update(table).set(String setStr)` 不加参数占位符，直接拼进 SET 子句，属于 SQL 片段，注意不要拼接外部输入。
 
 ### Cnd（静态工厂，返回 `Cnd`）
 

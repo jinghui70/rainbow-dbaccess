@@ -5,6 +5,14 @@
 - **`queryToMap` / `queryToGroup` 改为返回 `LinkedHashMap`**
 - **移除 `queryToMap` 的 `Supplier<Map>` 重载**
 
+### Bug Fixes
+
+- **`dropTable` 不再依赖方言**：移除 `Dialect.dropTableSql`，统一先执行 `DROP TABLE IF EXISTS`，失败（数据库不支持该语法，如低版本 Oracle）则回退为 `DROP TABLE`，表不存在时直接返回。`Dialect` 的自定义实现不再需要提供删表语句
+
+### Features
+
+- **`Dba.dropView(viewName)`**：删除视图，视图不存在也不报错。与 `dropTable` 共用同一套"先 `IF EXISTS`、失败回退普通语句"的处理，不改 `Dialect`
+
 ## [6.5.3](https://github.com/jinghui70/rainbow-dbaccess/compare/v6.5.2..v6.5.3) (2026-11-11)
 
 ### Features

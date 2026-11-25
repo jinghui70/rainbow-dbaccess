@@ -468,12 +468,45 @@ public class Dba {
     }
 
     /**
-     * 删除数据表,如果存在
+     * 删除数据表,如果存在。
+     * <p>
+     * 先尝试 {@code DROP TABLE IF EXISTS}，绝大多数数据库（H2/MySQL/PostgreSQL/SQL Server 等）都支持；
+     * 若不支持（如低版本 Oracle）则回退为普通的 {@code DROP TABLE}，并在表不存在时直接返回，不抛异常。
      *
      * @param tableName 数据表名
      */
     public void dropTable(String tableName) {
-        String sql = getDialect().dropTableSql(validTableName(tableName));
-        jdbcTemplate.execute(sql);
+        dropIfExists("TABLE", validTableName(tableName));
+    }
+
+    /**
+     * 删除视图,如果存在。
+     * <p>
+     * 处理方式与 {@link #dropTable(String)} 一致：先尝试 {@code DROP VIEW IF EXISTS}，
+     * 不支持该语法的数据库（如 Oracle）回退为普通的 {@code DROP VIEW}，视图不存在时直接返回。
+     *
+     * @param viewName 视图名
+     */
+    public void dropView(String viewName) {
+        dropIfExists("VIEW", validTableName(viewName));
+    }
+
+    /**
+     * 删除数据库对象，对象不存在时静默返回。
+     * <p>
+     * 先尝试 {@code DROP <type> IF EXISTS}；部分数据库（如 Oracle）不支持该语法会报错，
+     * 此时回退为普通的 {@code DROP <type>}，并用 {@link #exist(String)} 兜住"对象本就不存在"的情况。
+     *
+     * @param objectType 对象类型，取值 {@code TABLE} 或 {@code VIEW}
+     * @param name       已校验过的对象名
+     */
+    private void dropIfExists(String objectType, String name) {
+        try {
+            jdbcTemplate.execute("DROP " + objectType + " IF EXISTS " + name);
+        } catch (DataAccessException e) {
+            if (exist(name)) {
+                jdbcTemplate.execute("DROP " + objectType + " " + name);
+            }
+        }
     }
 }

@@ -679,7 +679,8 @@ public class UserController extends CrudController<User> {
 | `deleteFrom(table)` / `deleteFrom(Class)`                         | `Sql`                    | 条件删除（接 `where`/`execute`）                           |
 | `transaction(Runnable)` / `transaction(TransactionCallback<T>)`   | `void` / `T`             | 事务                                                       |
 | `exist(tableName)`                                                | `boolean`                | 表是否存在                                                 |
-| `dropTable(tableName)`                                            | `void`                   | 删表（DROP TABLE IF EXISTS）                               |
+| `dropTable(tableName)`                                            | `void`                   | 删表，表不存在也不报错                                     |
+| `dropView(viewName)`                                              | `void`                   | 删视图，视图不存在也不报错                                 |
 | `getJdbcTemplate()` / `getTransactionTemplate()` / `getDialect()` | -                        | 取底层组件                                                 |
 
 ### Sql -- 构建（返回 `Sql`，可链式）

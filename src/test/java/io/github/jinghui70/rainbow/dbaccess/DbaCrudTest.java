@@ -5,7 +5,9 @@ import io.github.jinghui70.rainbow.dbaccess.memory.Field;
 import io.github.jinghui70.rainbow.dbaccess.model.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.BadSqlGrammarException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.sql.SQLException;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -382,6 +384,74 @@ class DbaCrudTest extends BaseTest {
         assertTrue(dba.exist("T_USER"));
         dba.dropTable("T_USER");
         assertFalse(dba.exist("T_USER"));
+    }
+
+    @Test
+    void testDropTableWhenAbsent() {
+        assertDoesNotThrow(() -> dba.dropTable("NO_SUCH_TABLE"));
+    }
+
+    @Test
+    void testDropTableFallbackWithoutIfExists() {
+        createUserTable();
+        // 模拟不支持 DROP TABLE IF EXISTS 的数据库（如低版本 Oracle）：该语句报语法错，其余照常执行
+        JdbcTemplate fallback = new JdbcTemplate(dba.getJdbcTemplate().getDataSource()) {
+            @Override
+            public void execute(String sql) {
+                if (sql.contains("IF EXISTS")) {
+                    throw new BadSqlGrammarException("drop table", sql, new SQLException("syntax error"));
+                }
+                super.execute(sql);
+            }
+        };
+        Dba fallbackDba = new Dba(fallback, dba.getTransactionTemplate());
+        assertTrue(fallbackDba.exist("T_USER"));
+        fallbackDba.dropTable("T_USER");
+        assertFalse(fallbackDba.exist("T_USER"));
+        // 表已不存在，回退分支应静默返回
+        assertDoesNotThrow(() -> fallbackDba.dropTable("T_USER"));
+    }
+
+    // ===== dropView =====
+
+    /** 建一个视图 V_USER 用来测 dropView */
+    private void createUserView() {
+        createUserTable();
+        dba.sql("CREATE VIEW V_USER AS SELECT ID, NAME FROM T_USER").execute();
+    }
+
+    @Test
+    void testDropView() {
+        createUserView();
+        assertTrue(dba.exist("V_USER"));
+        dba.dropView("V_USER");
+        assertFalse(dba.exist("V_USER"));
+        // 底层表不受影响
+        assertTrue(dba.exist("T_USER"));
+    }
+
+    @Test
+    void testDropViewWhenAbsent() {
+        assertDoesNotThrow(() -> dba.dropView("NO_SUCH_VIEW"));
+    }
+
+    @Test
+    void testDropViewFallbackWithoutIfExists() {
+        createUserView();
+        JdbcTemplate fallback = new JdbcTemplate(dba.getJdbcTemplate().getDataSource()) {
+            @Override
+            public void execute(String sql) {
+                if (sql.contains("IF EXISTS")) {
+                    throw new BadSqlGrammarException("drop view", sql, new SQLException("syntax error"));
+                }
+                super.execute(sql);
+            }
+        };
+        Dba fallbackDba = new Dba(fallback, dba.getTransactionTemplate());
+        assertTrue(fallbackDba.exist("V_USER"));
+        fallbackDba.dropView("V_USER");
+        assertFalse(fallbackDba.exist("V_USER"));
+        assertDoesNotThrow(() -> fallbackDba.dropView("V_USER"));
     }
 
     // ===== 枚举字段映射 =====

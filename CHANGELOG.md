@@ -1,4 +1,4 @@
-## Unreleased
+## [6.6.0](https://github.com/jinghui70/rainbow-dbaccess/compare/v6.5.3..v6.6.0) (2026-11-25)
 
 ### Breaking Changes
 

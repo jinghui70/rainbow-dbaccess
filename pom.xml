@@ -86,6 +86,14 @@
             <version>6.2.18</version>
             <scope>test</scope>
         </dependency>
+        <!-- 真库集成测试用连接池：避免反复建连（Oracle 会报 ORA-12516），
+             也避免手工拦截 close()。仅测试期需要。 -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>6.3.3</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
     <build>
         <plugins>
@@ -165,6 +173,11 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.0.0-M7</version>
+                <configuration>
+                    <!-- 默认排除真库测试：带 @Tag("real-db") 的类不在 mvn test 里跑，
+                         它们要求本机存在可连接的数据库。需要时用 -Preal-db 启用。 -->
+                    <excludedGroups>real-db</excludedGroups>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.sonatype.central</groupId>
@@ -183,4 +196,30 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <!-- 真库集成测试：mvn test -Preal-db
+             连接信息由系统属性提供，缺省值指向本机开发库：
+                 -Drealdb.url=... -Drealdb.user=... -Drealdb.password=...
+             驱动 jar 用 -Drealdb.driverJar 指定，测试代码本身不依赖驱动，故不进 dependencies。
+             没装数据库时不要启用该 profile，否则会因连不上而失败。 -->
+        <profile>
+            <id>real-db</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <excludedGroups combine.self="override"/>
+                            <groups>real-db</groups>
+                            <!-- 不在这里映射 realdb.* 系统属性：未定义的 Maven 属性会展开成空串，
+                                 反而覆盖掉测试代码里的默认值。直接 -Drealdb.xxx 传给 surefire 的 fork 即可。 -->
+                            <additionalClasspathElements>
+                                <additionalClasspathElement>${realdb.driverJar}</additionalClasspathElement>
+                            </additionalClasspathElements>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

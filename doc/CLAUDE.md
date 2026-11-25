@@ -48,6 +48,8 @@ mvn javadoc:javadoc && rm -rf doc/public/apidocs && cp -r target/reports/apidocs
 
 **版本号怎么定**：有 Breaking Change 升 minor（`6.4.x` → `6.5.0`），仅修 bug 升 patch。
 
+**CHANGELOG 怎么写**：一条一行，只说改了什么。不写背景、不举例、不解释 Why——细节留给 `doc/*.md`。重载清单、设计动机、迁移代码都属于文档的内容，不要塞进 CHANGELOG。
+
 **不用改的地方**（避免无谓搜索）：`README.md`、`README-CN.md`、`../skills/`、`.vitepress/config.mjs`、`index.md` 均无版本号；`deploy.yml` 与 `ai.md` 开头的 `6.0` 是**开发分支名**而非版本号，不要动。
 
 **防漏做法**：不要只搜“上一个版本号”——历史文档可能停在更早的版本（例如升到 6.5.0 时，`getting-started.md` 和 `ai.md` 还停在 6.4.1）。正确姿势是搜**全部旧版本前缀**，排除历史段落与构建产物：

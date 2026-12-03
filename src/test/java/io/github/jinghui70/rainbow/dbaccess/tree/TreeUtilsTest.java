@@ -386,6 +386,36 @@ class TreeUtilsTest {
                  """, result);
     }
 
+    /** 使用 ITreeNode.addChild 默认实现的节点，用于验证默认实现里的重复子节点校验 */
+    static class DefaultAddNode extends TreeNode<DefaultAddNode> {
+        private final String id;
+
+        DefaultAddNode(String id) { this.id = id; }
+
+        @Override
+        public String toString() { return id; }
+    }
+
+    @Test
+    void testAddChildRejectsDuplicate() {
+        DefaultAddNode parent = new DefaultAddNode("1");
+        DefaultAddNode child = new DefaultAddNode("2");
+        parent.addChild(child);
+        assertEquals(1, parent.getChildren().size());
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> parent.addChild(child));
+        assertTrue(e.getMessage().contains("already added"), e.getMessage());
+        assertEquals(1, parent.getChildren().size(), "抛异常后 children 不应被改动");
+    }
+
+    @Test
+    void testAddChildInitializesChildren() {
+        DefaultAddNode parent = new DefaultAddNode("1");
+        assertNull(parent.getChildren());
+        parent.addChild(new DefaultAddNode("2"));
+        assertEquals(1, parent.getChildren().size());
+    }
+
     static class SimpleNode implements ITreeNode<SimpleNode> {
         private String name;
         private List<SimpleNode> children;

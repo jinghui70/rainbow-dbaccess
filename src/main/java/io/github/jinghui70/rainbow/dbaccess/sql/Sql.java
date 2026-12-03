@@ -71,6 +71,9 @@ import static io.github.jinghui70.rainbow.dbaccess.DbaUtil.SELECT;
  */
 public class Sql extends StringBuilderWrapper<Sql> {
 
+    /** 环引用异常信息里最多展示的节点数，环很长时只展示前几个，避免异常信息过长 */
+    private static final int MAX_CYCLE_DISPLAY = 5;
+
     private final List<Object> params = new ArrayList<>();
 
     private Dba dba;
@@ -1184,37 +1187,95 @@ public class Sql extends StringBuilderWrapper<Sql> {
     /**
      * 查询树形结构数据，结果集需包含 ID 和 PID 列。
      * <p>使用自定义 RowMapper 进行行映射，根据 ID/PID 关系自动构建父子层级。
-     * PID 在当前结果集中找不到对应父节点的记录将作为根节点。
+     * PID 在当前结果集中找不到对应父节点的记录、以及 PID 等于自身 ID 的记录，都将作为根节点。
      *
      * @param mapper 行映射器
      * @param <T>    树节点类型，需实现 {@link ITreeNode}
      * @return 树形结构对象
+     * @throws IllegalArgumentException PID 之间存在循环引用时抛出（如 a 的父是 b、b 的父是 a）。
+     *                                  这类节点既没有可达的根，遍历时还会无限递归，因此不静默丢弃而是直接报错
      * @see Tree
      * @see ITreeNode
      */
     public <T extends ITreeNode<T>> Tree<T> queryForTree(RowMapper<T> mapper) {
         List<T> result = new ArrayList<>();
+        List<String> idList = new ArrayList<>();
         Map<String, String> parentIdMap = new LinkedHashMap<>();
         Map<String, T> itemMap = new HashMap<>();
         AtomicInteger row = new AtomicInteger(1);
         query(rs -> {
             String pid = rs.getString("PID");
             String id = rs.getString("ID");
-            parentIdMap.put(id, pid);
+            // PID 为 null 或等于自身 ID 的记录是根节点，不记录父子边
+            if (pid != null && !pid.equals(id)) {
+                parentIdMap.put(id, pid);
+            }
+            idList.add(id);
             T item = mapper.mapRow(rs, row.getAndIncrement());
             itemMap.put(id, item);
         });
-        for (Map.Entry<String, String> entry : parentIdMap.entrySet()) {
-            String id = entry.getKey();
-            String pid = entry.getValue();
+        checkParentCycle(parentIdMap);
+        for (String id : idList) {
             T item = itemMap.get(id);
-            T parent = itemMap.get(pid);
+            String pid = parentIdMap.get(id);
+            T parent = pid == null ? null : itemMap.get(pid);
             if (parent == null) {
                 result.add(item);
             } else
                 parent.addChild(item);
         }
         return new Tree<>(result, itemMap);
+    }
+
+    /**
+     * 检测 ID/PID 之间的循环引用，发现环时抛出异常。
+     * <p>放在这个位置而不是交给 {@link ITreeNode#addChild} 有个硬原因：addChild 只是接口的 default 方法，
+     * 实现类完全可以覆盖它（测试里的 OrgNode 就覆盖了），校验会被静默绕开。
+     * 就检测能力本身而言，addChild 里的祖先检查并不弱——环总有一条"闭合边"，加入时 child 的子树里已经含有 parent，
+     * 所以多节点环（如 a→b→c→a）同样能抓到，并非只能识别"父节点已有子树"这种单一情形。
+     * 但它依赖实体走默认实现，而这里直接对 ID/PID 全量构图，与实体是否覆盖 addChild 无关。
+     * <p>每个节点最多只有一个父节点，因此从任一节点沿 PID 向上走，要么抵达根（父节点不在结果集中），
+     * 要么走回自己走过的节点——后者即为环。
+     *
+     * @param parentIdMap ID 到 PID 的映射，调用方已剔除自引用与 PID 为 null 的根节点
+     * @throws IllegalArgumentException 存在循环引用时抛出
+     */
+    private static void checkParentCycle(Map<String, String> parentIdMap) {
+        // 0 未访问、1 正在当前父链上、2 已确认能抵达根
+        Map<String, Integer> state = new HashMap<>();
+        for (String start : parentIdMap.keySet()) {
+            if (state.getOrDefault(start, 0) == 2) continue;
+            List<String> path = new ArrayList<>();
+            String id = start;
+            while (id != null && state.getOrDefault(id, 0) != 2) {
+                if (state.get(id) != null) { // 状态 1：回到了当前父链上，说明成环
+                    throw new IllegalArgumentException("PID 存在循环引用，无法组装为树: "
+                            + formatCycle(path.subList(path.indexOf(id), path.size()), id));
+                }
+                state.put(id, 1);
+                path.add(id);
+                // 父节点不在结果集中时 get 返回 null，父链自然终止，无需预先剪枝
+                id = parentIdMap.get(id);
+            }
+            for (String visited : path) {
+                state.put(visited, 2);
+            }
+        }
+    }
+
+    /**
+     * 把环上的节点拼成 a -> b -> a 的形式，超过 {@value #MAX_CYCLE_DISPLAY} 个节点时省略中间部分。
+     *
+     * @param cycle  环上的节点，按父链向上顺序排列
+     * @param repeat 回到的起点节点，环的闭合处
+     * @return 便于定位坏数据的文本表示
+     */
+    private static String formatCycle(List<String> cycle, String repeat) {
+        if (cycle.size() <= MAX_CYCLE_DISPLAY) {
+            return String.join(" -> ", cycle) + " -> " + repeat;
+        }
+        return String.join(" -> ", cycle.subList(0, MAX_CYCLE_DISPLAY))
+                + " -> ... -> " + repeat + "（共 " + cycle.size() + " 个节点成环）";
     }
 
     /**

@@ -1,3 +1,11 @@
+## [6.6.1](https://github.com/jinghui70/rainbow-dbaccess/compare/v6.6.0..v6.6.1) (2026-12-03)
+
+### Bug Fixes
+
+- `queryForTree` / `queryForWrapTree` 支持 PID 等于自身 ID 的记录作为根节点，此前这类节点会挂到自己名下，导致整棵树不可达且遍历时无限递归
+- `queryForTree` 检测 ID/PID 循环引用并抛出 `IllegalArgumentException`，错误信息包含环上 ID 链路；此前成环节点既不进 `roots` 也不挂到任何父节点，被静默丢弃
+- `ITreeNode.addChild` 默认实现拒绝添加已存在的子节点，改为抛出 `IllegalArgumentException`
+
 ## [6.6.0](https://github.com/jinghui70/rainbow-dbaccess/compare/v6.5.3..v6.6.0) (2026-11-25)
 
 ### Breaking Changes

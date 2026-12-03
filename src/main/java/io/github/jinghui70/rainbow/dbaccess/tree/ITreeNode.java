@@ -30,12 +30,15 @@ public interface ITreeNode<T extends ITreeNode<T>> {
      * 添加一个子节点。
      *
      * @param child 要添加的子节点
+     * @throws IllegalArgumentException 该子节点已存在于 children 中时抛出
      */
     default void addChild(T child) {
         List<T> children = getChildren();
-        if (getChildren() == null) {
+        if (children == null) {
             children = new ArrayList<>();
             setChildren(children);
+        } else if (children.contains(child)) {
+            throw new IllegalArgumentException("child already added: " + child);
         }
         children.add(child);
     }

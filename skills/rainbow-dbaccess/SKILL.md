@@ -459,7 +459,7 @@ List<Map<String, Object>> rows2 = dba.select().from("T_USER").queryForList(new C
 
 1. 实体实现 `ITreeNode<T>`（getChildren/setChildren/addChild；或直接继承 `TreeNode<T>`，children 已标 `@Transient`）
 2. 结果集**列名必须是 ID、PID**（不是这两个列名的用 `AS ID` / `AS PID` 别名）
-3. PID 在结果集中找不到父节点的记录作为根节点
+3. PID 在结果集中找不到父节点的记录作为根节点；PID 等于自身 ID 的记录也作为根节点；PID 之间成环（如 a→b→a）抛 `IllegalArgumentException`，不静默丢弃
 
 ```java
 public class OrgNode extends TreeNode<OrgNode> {
@@ -628,7 +628,8 @@ public class UserController extends CrudController<User> {
 | **include/exclude 是属性名**        | `updateOf(bean).include(...)` 传 Java 属性名（驼峰）；`update(table).set(...)` 传列名，两者别混                       |
 | **想用 Bean 模式做字段运算**        | `updateOf(bean)` 无法表达 `COUNT=COUNT+1`（无列引用、不回填），改用 `update(table).set("COUNT=COUNT+1")`             |
 | **Map 批量插入 key 不齐**           | 列以第一条 Map 的 keySet 为准，后续行缺 key 静默插 null                                                               |
-| **queryForTree 三要素**             | 实体实现 ITreeNode + 列名 AS ID/AS PID + PID 无父为根，缺一不可                                                       |
+| **queryForTree 三要素**             | 实体实现 ITreeNode + 列名 AS ID/AS PID + PID 无父或指向自身为根，缺一不可                                             |
+| **queryForTree PID 成环**           | 如 a→b→a 抛 `IllegalArgumentException`（信息含环上 ID 链路），不静默丢节点；自引用 PID=ID 是根，不算环                |
 | **CodeEnum 读到陌生 code**          | 静默返回 null 字段不报错；普通枚举读陌生值才抛异常                                                                    |
 | **queryToMap 重复 key**             | 后行覆盖前行，静默；一对多改用 queryToGroup                                                                           |
 | **queryToMap 顺序**                 | 默认 `LinkedHashMap` 保序（与结果集顺序一致，稳定先 orderBy）；要换实现自己 `new TreeMap<>(...)`                          |
